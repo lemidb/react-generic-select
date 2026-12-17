@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -19,14 +19,22 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
-export interface GenericSingleSelectProps<T extends Record<string, any>> {
+export interface GenericSingleSelectProps<
+  T extends Record<string, any>,
+  K extends keyof T = keyof T
+> {
   options: T[]
-  valueKey: keyof T
+  valueKey: K
   labelKey: keyof T
+  /**
+   * Render custom content for each row in the list. The trigger keeps showing
+   * `labelKey`; local search matches the label and value, not this content.
+   */
+  renderOption?: (option: T, state: { selected: boolean }) => ReactNode
   value?: T[keyof T] | null
   defaultValue?: Partial<T>
   placeholder?: string
-  onValueChange: (value: T[keyof T] | null) => void
+  onValueChange: (value: T[K] | null) => void
   onSearchChange?: (searchTerm: string) => void
   onLoadMore?: () => void
   displayClassName?: string
@@ -36,10 +44,14 @@ export interface GenericSingleSelectProps<T extends Record<string, any>> {
   className?: string
 }
 
-export function GenericSingleSelect<T extends Record<string, any>>({
+export function GenericSingleSelect<
+  T extends Record<string, any>,
+  K extends keyof T = keyof T
+>({
   options,
   valueKey,   
   labelKey,
+  renderOption,
   value,
   defaultValue,
   placeholder = "Select an option",
@@ -51,7 +63,7 @@ export function GenericSingleSelect<T extends Record<string, any>>({
   isLoading,
   className,
   displayClassName,
-}: GenericSingleSelectProps<T>) {
+}: GenericSingleSelectProps<T, K>) {
   const [localSearch, setLocalSearch] = useState("")
   const [isOpen, setIsOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -76,6 +88,7 @@ export function GenericSingleSelect<T extends Record<string, any>>({
 
   // Infinite scroll effect
   useEffect(() => {
+    let removeListeners: (() => void) | undefined
     const timeout = setTimeout(() => {
       const container = scrollRef.current
       if (!container || !onLoadMore) return
@@ -114,13 +127,16 @@ export function GenericSingleSelect<T extends Record<string, any>>({
       container.addEventListener("scroll", handleScroll)
       container.addEventListener("wheel", handleWheel, { passive: false })
 
-      return () => {
+      removeListeners = () => {
         container.removeEventListener("scroll", handleScroll)
         container.removeEventListener("wheel", handleWheel)
       }
     }, 10)
 
-    return () => clearTimeout(timeout)
+    return () => {
+      clearTimeout(timeout)
+      removeListeners?.()
+    }
   }, [isOpen, hasNextPage, isFetchingNextPage, onLoadMore, isLoading])
 
   const selectedOption = options.find((option) => option[valueKey] === value)
@@ -174,7 +190,9 @@ export function GenericSingleSelect<T extends Record<string, any>>({
             )}
           >
             {filteredOptions.length === 0 ? (
-              <CommandEmpty>No results found</CommandEmpty>
+              isLoading ? null : (
+                <CommandEmpty>No results found</CommandEmpty>
+              )
             ) : (
               <CommandGroup>
                 {filteredOptions.map((option) => {
@@ -194,9 +212,13 @@ export function GenericSingleSelect<T extends Record<string, any>>({
                           isSelected ? "opacity-100" : "opacity-0"
                         )}
                       />
-                      <span className="text-wrap">
-                        {String(option[labelKey])}
-                      </span>
+                      {renderOption ? (
+                        renderOption(option, { selected: isSelected })
+                      ) : (
+                        <span className="text-wrap">
+                          {String(option[labelKey])}
+                        </span>
+                      )}
                     </CommandItem>
                   )
                 })}

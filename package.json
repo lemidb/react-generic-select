@@ -17,8 +17,8 @@
     "type": "git",
     "url": "git+https://github.com/lemidb/react-generic-select.git"
   },
-  "main": "dist/index.cjs",
-  "module": "dist/index.js",
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "files": [
     "dist"

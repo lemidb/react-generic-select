@@ -51,17 +51,24 @@ const multiSelectVariants = cva(
   }
 )
 
-export interface GenericMultiSelectProps<T extends Record<string, any>>
-  extends Omit<
+export interface GenericMultiSelectProps<
+  T extends Record<string, any>,
+  K extends keyof T = keyof T
+> extends Omit<
       React.ButtonHTMLAttributes<HTMLButtonElement>,
       "onChange" | "defaultValue"
     >,
     VariantProps<typeof multiSelectVariants> {
   options: T[]
-  valueKey: keyof T
+  valueKey: K
   getOptionLabel: (option: T) => string
+  /**
+   * Render custom content for each row in the list. Chips keep using
+   * `getOptionLabel`; local search matches the label and value, not this content.
+   */
+  renderOption?: (option: T, state: { selected: boolean }) => React.ReactNode
   placeholder?: string
-  onValueChange: (value: T[keyof T][]) => void
+  onValueChange: (value: T[K][]) => void
   setAlternativeValue?: (value?: T[]) => void
   defaultValue?: T[]
   animation?: number
@@ -76,12 +83,13 @@ export interface GenericMultiSelectProps<T extends Record<string, any>>
   isLoading?: boolean
 }
 
-export const GenericMultiSelect = React.forwardRef(
-  <T extends Record<string, any>>(
+const GenericMultiSelectBase = React.forwardRef(
+  <T extends Record<string, any>, K extends keyof T = keyof T>(
     {
       options,
       valueKey,
       getOptionLabel,
+      renderOption,
       placeholder = "Select options",
       onValueChange,
       setAlternativeValue,
@@ -98,7 +106,7 @@ export const GenericMultiSelect = React.forwardRef(
       onSearchChange,
       isLoading,
       ...props
-    }: GenericMultiSelectProps<T>,
+    }: GenericMultiSelectProps<T, K>,
     ref: React.Ref<HTMLButtonElement>
   ) => {
     const [selectedOptions, setSelectedOptions] = useState<T[]>(defaultValue)
@@ -171,6 +179,7 @@ export const GenericMultiSelect = React.forwardRef(
 
     // Infinite scroll effect
     useEffect(() => {
+      let removeListeners: (() => void) | undefined
       const timeout = setTimeout(() => {
         const container = scrollRef.current
         if (!container || !hasNextPage || !onLoadMore) return
@@ -205,13 +214,16 @@ export const GenericMultiSelect = React.forwardRef(
         container.addEventListener("scroll", handleScroll)
         container.addEventListener("wheel", handleWheel, { passive: false })
 
-        return () => {
+        removeListeners = () => {
           container.removeEventListener("scroll", handleScroll)
           container.removeEventListener("wheel", handleWheel)
         }
       }, 10) // short delay to ensure popover is visible
 
-      return () => clearTimeout(timeout)
+      return () => {
+        clearTimeout(timeout)
+        removeListeners?.()
+      }
     }, [isPopoverOpen, hasNextPage, isFetchingNextPage, onLoadMore, isLoading])
 
     return (
@@ -270,13 +282,16 @@ export const GenericMultiSelect = React.forwardRef(
                       style={{ animationDuration: `${animation}s` }}
                     >
                       {`+ ${selectedOptions.length - maxCount} more`}
-                      <XCircle
-                        className="ml-2 h-4 w-4 cursor-pointer"
-                        onClick={(e:any) => {
-                          e.stopPropagation()
-                          clearExtraOptions()
-                        }}
-                      />
+                      {/* Badge disables pointer events on direct svg children */}
+                      <div>
+                        <XCircle
+                          className="ml-2 h-4 w-4 cursor-pointer"
+                          onClick={(e:any) => {
+                            e.stopPropagation()
+                            clearExtraOptions()
+                          }}
+                        />
+                      </div>
                     </Badge>
                   )}
                 </div>
@@ -331,12 +346,13 @@ export const GenericMultiSelect = React.forwardRef(
                   <div
                     className={cn(
                       "border-primary mr-2 flex h-4 w-4 items-center justify-center rounded-sm border",
-                      selectedOptions.length === options.length
+                      options.length > 0 &&
+                        selectedOptions.length === options.length
                         ? "bg-primary text-primary-foreground"
                         : "opacity-50 [&_svg]:invisible"
                     )}
                   >
-                    <CheckIcon className="h-4 w-4" />
+                    <CheckIcon className="h-4 w-4 text-current" />
                   </div>
                   <span>(Select All)</span>
                 </CommandItem>
@@ -347,6 +363,14 @@ export const GenericMultiSelect = React.forwardRef(
                   return (
                     <CommandItem
                       key={idx}
+                      // Custom rows have no reliable text content for cmdk to
+                      // infer, so identify them by value and search by label.
+                      {...(renderOption
+                        ? {
+                            value: String(option[valueKey]),
+                            keywords: [getOptionLabel(option)],
+                          }
+                        : {})}
                       onSelect={() => toggleOption(option)}
                       className="cursor-pointer"
                     >
@@ -358,9 +382,13 @@ export const GenericMultiSelect = React.forwardRef(
                             : "opacity-50 [&_svg]:invisible"
                         )}
                       >
-                        <CheckIcon className="h-4 w-4" />
+                        <CheckIcon className="h-4 w-4 text-current" />
                       </div>
-                      <span>{getOptionLabel(option)}</span>
+                      {renderOption ? (
+                        renderOption(option, { selected: isSelected })
+                      ) : (
+                        <span>{getOptionLabel(option)}</span>
+                      )}
                     </CommandItem>
                   )
                 })}
@@ -399,4 +427,13 @@ export const GenericMultiSelect = React.forwardRef(
   }
 )
 
-GenericMultiSelect.displayName = "GenericMultiSelect"
+GenericMultiSelectBase.displayName = "GenericMultiSelect"
+
+// `forwardRef` erases type parameters, so restore the generic call signature.
+export const GenericMultiSelect = GenericMultiSelectBase as unknown as {
+  <T extends Record<string, any>, K extends keyof T = keyof T>(
+    props: GenericMultiSelectProps<T, K> &
+      React.RefAttributes<HTMLButtonElement>
+  ): React.ReactElement | null
+  displayName?: string
+}

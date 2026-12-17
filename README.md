@@ -103,6 +103,16 @@ if not already installed.
 npx shadcn-ui@latest add button input command popover badge separator
 ```
 
+#### Tailwind CSS v4
+
+Tailwind v4 does not scan `node_modules`. Register the package in your main CSS
+file so the classes it uses are generated (adjust the relative path as needed):
+
+```css
+@import "tailwindcss";
+@source "../node_modules/react-generic-select/dist";
+```
+
 ## Usage
 
 Example with server-side search and infinite scroll and shadcn form and tanstack query.
@@ -167,3 +177,43 @@ Notes:
 - `onSearchChange` enables server-side search.
 - `onLoadMore`, `hasNextPage`, and `isFetchingNextPage` support infinite scroll.
 - `labelKey` and `valueKey` define which properties are displayed and stored.
+- `onValueChange` is typed from `valueKey`: with `valueKey="id"` and `id: string`, you receive `string | null`.
+
+### Custom rows with `renderOption`
+
+`renderOption` is optional and available on both components. It replaces the
+content of each row; the check indicator, trigger and chips are unchanged.
+
+```tsx
+<GenericSingleSelect
+  options={members}
+  valueKey="id"
+  labelKey="name"
+  value={memberId}
+  onValueChange={setMemberId}
+  renderOption={(member, { selected }) => (
+    <div className="flex items-center gap-2">
+      <img src={member.avatarUrl} alt="" className="size-6 rounded-full" />
+      <span className={selected ? "font-medium" : undefined}>{member.name}</span>
+      <span className="text-muted-foreground text-xs">{member.team.name}</span>
+    </div>
+  )}
+/>
+```
+
+### Multi-select
+
+```tsx
+const [skillIds, setSkillIds] = useState<string[]>([])
+
+<GenericMultiSelect
+  options={skills}
+  valueKey="id"
+  getOptionLabel={(skill) => skill.name}
+  onValueChange={setSkillIds}
+  maxCount={3}
+/>
+```
+
+`GenericMultiSelect` keeps its own selection, seeded by `defaultValue` (an array
+of option objects). To reset it from outside, change its `key`.
